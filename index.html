@@ -339,11 +339,26 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       cursor: pointer;
       user-select: none;
     }
 
     .group-title { font-size: 14px; font-weight: 700; pointer-events: none; }
+    .group-right { display: flex; align-items: center; gap: 8px; }
+
+    .bulk-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .bulk-btn:hover { border-color: var(--ok); color: var(--ok); }
+
     .group-count {
       font-family: var(--mono);
       font-size: 12px;
@@ -868,6 +883,7 @@
   let collapsedGroups = new Set();
   let editingItemId = null;
   let modalTempRating = 0;
+  let currentGroupsMap = new Map();
 
   function encodeIds(ids) {
     const sorted = Array.from(ids).map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b);
@@ -916,9 +932,7 @@
     } catch (e) {}
 
     const hashMatch = location.hash.match(/w=([0-9,-]+)/);
-    if (hashMatch && hashMatch[1]) {
-      watchedSet = new Set(decodeIds(hashMatch[1]));
-    }
+    if (hashMatch && hashMatch[1]) watchedSet = new Set(decodeIds(hashMatch[1]));
     if (location.hash.includes("m=story")) currentMode = "story";
     else if (location.hash.includes("m=weekly")) currentMode = "weekly";
 
@@ -1095,6 +1109,7 @@
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(item);
     });
+    currentGroupsMap = groups;
 
     const container = document.getElementById("listContainer");
     if (!groups.size) {
@@ -1105,12 +1120,16 @@
     let html = "";
     groups.forEach((items, groupName) => {
       const doneInGroup = items.filter(i => watchedSet.has(i.id)).length;
+      const allDone = doneInGroup === items.length;
       const isCollapsed = collapsedGroups.has(groupName);
+      const encGroup = encodeURIComponent(groupName);
       html += '<div class="group-block ' + (isCollapsed ? "collapsed" : "") + '">';
-      html += '<div class="group-header" data-group="' + encodeURIComponent(groupName) + '">';
+      html += '<div class="group-header" data-group="' + encGroup + '">';
       html += '<span class="group-title">' + (isCollapsed ? "▸" : "▾") + " " + groupName + '</span>';
+      html += '<div class="group-right">';
+      html += '<button type="button" class="bulk-btn" data-bulk-group="' + encGroup + '">' + (allDone ? "↩ Geri Al" : "✓ Tumunu Sec") + '</button>';
       html += '<span class="group-count">' + doneInGroup + " / " + items.length + '</span>';
-      html += '</div><ul class="item-list">';
+      html += '</div></div><ul class="item-list">';
 
       items.forEach(item => {
         const watched = watchedSet.has(item.id);
@@ -1237,6 +1256,21 @@
   });
 
   document.getElementById("listContainer").addEventListener("click", e => {
+    const bulkBtn = e.target.closest(".bulk-btn");
+    if (bulkBtn) {
+      e.stopPropagation();
+      const gName = decodeURIComponent(bulkBtn.getAttribute("data-bulk-group"));
+      const items = currentGroupsMap.get(gName) || [];
+      const allDone = items.every(i => watchedSet.has(i.id));
+      items.forEach(i => {
+        if (allDone) watchedSet.delete(i.id);
+        else watchedSet.add(i.id);
+      });
+      saveState(allDone ? "↩ Grup isaretleri kaldirildi" : "✓ Grup tamamlandi!");
+      render();
+      return;
+    }
+
     const starBtn = e.target.closest(".star-btn");
     if (starBtn) {
       const picker = starBtn.closest(".star-picker");
